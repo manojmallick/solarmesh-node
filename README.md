@@ -1,35 +1,86 @@
 # SolarMesh Node
 
-A PlatformIO firmware simulation of an adaptive solar-powered Meshtastic node. The current code models battery voltage, solar input, beacon counts, and sleep intervals, then prints simulated telemetry over serial.
+[![build](https://github.com/manojmallick/solarmesh-node/actions/workflows/build.yml/badge.svg)](https://github.com/manojmallick/solarmesh-node/actions/workflows/build.yml)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
 
-## Important limitation
+A PlatformIO firmware **simulation** of an adaptive, solar-powered
+[Meshtastic](https://meshtastic.org) infrastructure node. It models battery
+voltage, solar input, beacon counts and battery-aware sleep intervals, and
+prints the simulated telemetry as JSON lines over serial.
 
-This repository is a simulation only. It does not read a real battery or solar controller, enter deep sleep, or send/receive LoRa or Meshtastic packets. Do not use it as firmware for unattended or safety-critical equipment. Hardware support and field behavior have not been implemented or validated.
+> **Simulation only.** This project does not read a real battery or solar
+> charge controller, does not enter deep sleep, and does not send or receive
+> LoRa or Meshtastic packets. Do not use it as firmware for unattended or
+> safety-critical equipment. Hardware support and field behaviour have not been
+> implemented or validated.
 
-## Build and run
+## How it works
 
-Requirements: PlatformIO Core and an ESP32 development board for device builds.
+Each loop iteration simulates one beacon cycle:
 
-```bash
-pio run -e esp32dev
-pio run -e native
+1. Draw a random solar level between `0.00` and `0.99`.
+2. Charge the battery by `+0.01 V` if solar is above `0.4`, otherwise drain it
+   by `0.005 V`.
+3. Clamp the battery voltage to the `3.3 V` – `4.15 V` range.
+4. Pick the sleep interval: **120 s** if the battery is below `3.6 V`,
+   otherwise **30 s**. Lower battery means longer sleep.
+5. Blink the LED and print one telemetry line, then wait. On `esp32dev` the
+   wait is scaled down (`sleep_s × 10 ms`) so the demo is watchable; a real
+   node would call `esp_deep_sleep`.
+
+Example serial output:
+
+```json
+{"beacon":1,"battery_v":3.96,"solar":0.72,"sleep_s":30}
+{"beacon":2,"battery_v":3.95,"solar":0.18,"sleep_s":30}
 ```
 
-Flash/monitor only if you understand the target board and serial settings:
+## Getting started
+
+Requirements: [PlatformIO Core](https://platformio.org/install/cli) and, for
+device builds, an ESP32 development board (`esp32dev`).
+
+```bash
+# Build the ESP32 simulation firmware
+pio run -e esp32dev
+
+# Run the native unit tests (no hardware needed)
+pio test -e native
+```
+
+Flash and monitor only if you understand your target board and serial settings:
 
 ```bash
 pio run -e esp32dev --target upload
 pio device monitor -b 115200
 ```
 
-The `esp32dev` loop scales its simulated sleep delay for demonstration. Native tests exercise the charge model and adaptive interval calculations.
+## Project layout
 
-## Project files
+| Path | Purpose |
+| --- | --- |
+| `src/main.cpp` | Simulated telemetry loop |
+| `test/test_solar.cpp` | Native Unity tests for battery clamping, charge/drain ticks and sleep-interval selection |
+| `platformio.ini` | `esp32dev` and `native` build environments |
+| `.github/workflows/build.yml` | CI: builds the firmware and runs the native tests |
 
-- `src/main.cpp`: simulated telemetry loop.
-- `test/test_solar.cpp`: native checks for battery bounds and sleep interval selection.
-- `platformio.ini`: ESP32 and native build environments.
+The test file currently replicates the model logic rather than importing it
+from `src/`; moving it into a shared library is a natural next step.
+
+## Roadmap
+
+Not implemented yet:
+
+- Real battery and solar charge-controller readings
+- Deep-sleep duty cycle
+- LoRa / Meshtastic beacon transmission
+- Field validation
 
 ## License
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). This source-available license restricts commercial use; it is not an OSI-approved open-source license. See the license for terms and exceptions. Third-party dependencies retain their own licenses.
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). This is a
+source-available license that restricts commercial use; it is not an
+OSI-approved open-source license. See the license for terms and exceptions.
+Third-party dependencies retain their own licenses.
+
+Copyright 2026 Manoj Mallick.
